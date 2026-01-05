@@ -32,6 +32,44 @@
         #canvas {
             z-index: 1;
         }
+
+        /* ============================================== Mobile Responsive
+        */
+        @media only screen and (max-width: 926px) and (orientation: landscape) {
+            body {
+                height: 100vh;
+                width: 100vw;
+            }
+
+            canvas {
+                width: 100vw !important;
+                height: 100vh !important;
+            }
+        }
+
+        @media only screen and (max-width: 667px) and (orientation: landscape) {
+            body {
+                height: 100vh;
+                width: 100vw;
+            }
+
+            canvas {
+                width: 100vw !important;
+                height: 100vh !important;
+            }
+        }
+
+        @media only screen and (orientation: portrait) {
+            body {
+                height: 100vh;
+                width: 100vw;
+            }
+
+            canvas {
+                width: 100vw !important;
+                height: 100vh !important;
+            }
+        }
     </style>
 </head>
 <body>
