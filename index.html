@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Happy Birthday</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #000;
+            overflow: hidden;
+            height: 100vh;
+            margin: 0;
+        }
+
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        #countdownCanvas {
+            z-index: 10;
+        }
+
+        #canvas {
+            z-index: 1;
+        }
+    </style>
+</head>
+<body>
+    <audio id="bgMusic" autoplay loop>
+        <source src="Happy Birthday Remix 2020.mp3" type="audio/mpeg">
+    </audio>
+    <canvas id="countdownCanvas"></canvas>
+    <canvas id="canvas"></canvas>
+    <script>
+        // Background music
+        const bgMusic = document.getElementById('bgMusic');
+        
+        // Try to play music, handle autoplay policy
+        const playMusic = () => {
+            bgMusic.play().catch(e => {
+                console.log('Autoplay prevented, waiting for user interaction');
+            });
+        };
+        
+        // Attempt to play on load
+        playMusic();
+        
+        // Fallback: play on first user interaction
+        document.addEventListener('click', () => {
+            playMusic();
+        }, { once: true });
+        
+        // Countdown Canvas
+        const countdownCanvas = document.getElementById('countdownCanvas');
+        const countdownCtx = countdownCanvas.getContext('2d');
+        countdownCanvas.width = window.innerWidth;
+        countdownCanvas.height = window.innerHeight;
+
+        // Matrix Canvas
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        const letters = 'HAPPYBIRTHDAY';
+        const fontSize = 16;
+        const columns = canvas.width / fontSize;
+
+        const drops = [];
+        for (let i = 0; i < columns; i++) {
+            drops[i] = Math.floor(Math.random() * canvas.height / fontSize);
+        }
+
+        let matrixInterval = null;
+
+        function draw() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#ff69b4';
+            ctx.font = fontSize + 'px monospace';
+
+            for (let i = 0; i < drops.length; i++) {
+                const text = letters[Math.floor(Math.random() * letters.length)];
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+                    drops[i] = 0;
+                }
+                drops[i]++;
+            }
+        }
+
+        // Countdown logic with particles
+        class Particle {
+            constructor(x, y, targetX, targetY) {
+                this.x = x;
+                this.y = y;
+                this.targetX = targetX;
+                this.targetY = targetY;
+                this.radius = Math.random() * 4 + 3;
+                this.vx = 0;
+                this.vy = 0;
+                this.alpha = 1;
+                this.forming = true;
+                this.glowIntensity = Math.random();
+            }
+
+            update() {
+                if (this.forming) {
+                    const dx = this.targetX - this.x;
+                    const dy = this.targetY - this.y;
+                    this.vx = dx * 0.1;
+                    this.vy = dy * 0.1;
+                    this.x += this.vx;
+                    this.y += this.vy;
+                } else {
+                    this.vx += (Math.random() - 0.5) * 2;
+                    this.vy += (Math.random() - 0.5) * 2;
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    this.alpha -= 0.02;
+                }
+            }
+
+            draw(glow) {
+                countdownCtx.save();
+                countdownCtx.globalAlpha = this.alpha;
+                
+                // Glow effect
+                if (this.forming || glow > 0.5) {
+                    const glowSize = this.radius * (2 + glow * this.glowIntensity);
+                    const gradient = countdownCtx.createRadialGradient(this.x, this.y, 0, this.x, this.y, glowSize);
+                    gradient.addColorStop(0, 'rgba(255, 105, 180, ' + (0.8 * this.alpha) + ')');
+                    gradient.addColorStop(0.5, 'rgba(255, 105, 180, ' + (0.4 * this.alpha) + ')');
+                    gradient.addColorStop(1, 'rgba(255, 105, 180, 0)');
+                    countdownCtx.fillStyle = gradient;
+                    countdownCtx.beginPath();
+                    countdownCtx.arc(this.x, this.y, glowSize, 0, Math.PI * 2);
+                    countdownCtx.fill();
+                }
+                
+                // Core particle
+                countdownCtx.fillStyle = '#ff69b4';
+                countdownCtx.beginPath();
+                countdownCtx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                countdownCtx.fill();
+                countdownCtx.restore();
+            }
+        }
+
+        let particles = [];
+        let currentNumber = 3;
+        let currentPattern = 3; // Track what pattern is being shown
+        let countdownPhase = 'forming'; // forming, displaying, dispersing, exploding, fading
+        let explosionTime = 0;
+        let fadeTime = 0;
+        let avatarImage = new Image();
+        avatarImage.src = 'img/avatar.jpg';
+        
+        // Load photo images
+        const photoImages = [];
+        const photoCount = 6; // Number of photos to try loading
+        for (let i = 1; i <= photoCount; i++) {
+            const img = new Image();
+            img.src = `img/photo${i}.jpg`;
+            photoImages.push(img);
+        }
+        let currentPhotoIndex = 0;
+
+        function createNumberParticles(number) {
+            particles = [];
+            currentPattern = number; // Track current pattern
+            
+            let centerX, centerY;
+            // For photos, display at center
+            if (currentNumber === -4) {
+                photoPositionX = canvas.width / 2; // Display at center
+                centerX = photoPositionX;
+                centerY = canvas.height / 2;
+            } else {
+                centerX = canvas.width / 2;
+                centerY = canvas.height / 2;
+            }
+            
+            const scale = (number === 'text' || number === 'name') ? 12 : 25;
+
+            // Simple number patterns using circles
+            const patterns = {
+                3: [
+                    [0, -3], [1, -3], [2, -3],
+                    [2, -2], [2, -1],
+                    [0, 0], [1, 0], [2, 0],
+                    [2, 1], [2, 2],
+                    [0, 3], [1, 3], [2, 3]
+                ],
+                2: [
+                    [0, -3], [1, -3], [2, -3],
+                    [2, -2], [2, -1],
+                    [0, 0], [1, 0], [2, 0],
+                    [0, 1], [0, 2],
+                    [0, 3], [1, 3], [2, 3]
+                ],
+                1: [
+                    [1, -3], [0, -2],
+                    [1, -2], [1, -1], [1, 0],
+                    [1, 1], [1, 2],
+                    [0, 3], [1, 3], [2, 3]
+                ],
+                'text': [
+                    // H
+                    [-18, -4], [-18, -3], [-18, -2], [-18, -1], [-18, 0], [-18, 1], [-18, 2], [-18, 3], [-18, 4],
+                    [-17, 0],
+                    [-16, -4], [-16, -3], [-16, -2], [-16, -1], [-16, 0], [-16, 1], [-16, 2], [-16, 3], [-16, 4],
+                    // A
+                    [-14, 4], [-14, 3], [-14, 2], [-14, 1], [-14, 0], [-14, -1], [-14, -2], [-14, -3],
+                    [-13, -4], [-12, -4],
+                    [-11, -3], [-11, -2], [-11, -1], [-11, 0], [-11, 1], [-11, 2], [-11, 3], [-11, 4],
+                    [-13, 0], [-12, 0],
+                    // P
+                    [-9, -4], [-9, -3], [-9, -2], [-9, -1], [-9, 0], [-9, 1], [-9, 2], [-9, 3], [-9, 4],
+                    [-8, -4], [-7, -4], [-6, -3], [-6, -2], [-6, -1],
+                    [-7, 0], [-8, 0],
+                    // P
+                    [-4, -4], [-4, -3], [-4, -2], [-4, -1], [-4, 0], [-4, 1], [-4, 2], [-4, 3], [-4, 4],
+                    [-3, -4], [-2, -4], [-1, -3], [-1, -2], [-1, -1],
+                    [-2, 0], [-3, 0],
+                    // Y
+                    [1, -4], [1, -3], [1, -2], [2, -1], [2, 0],
+                    [2, 1], [2, 2], [2, 3], [2, 4],
+                    [3, -1], [4, -2], [4, -3], [4, -4],
+                    // B
+                    [7, -4], [7, -3], [7, -2], [7, -1], [7, 0], [7, 1], [7, 2], [7, 3], [7, 4],
+                    [8, -4], [9, -4], [10, -3], [10, -2],
+                    [8, 0], [9, 0], [10, 1], [10, 2],
+                    [8, 4], [9, 4],
+                    // I
+                    [12, -4], [12, -3], [12, -2], [12, -1], [12, 0], [12, 1], [12, 2], [12, 3], [12, 4],
+                    // R
+                    [14, -4], [14, -3], [14, -2], [14, -1], [14, 0], [14, 1], [14, 2], [14, 3], [14, 4],
+                    [15, -4], [16, -4], [17, -3], [17, -2],
+                    [15, 0], [16, 0],
+                    [16, 1], [17, 2], [17, 3], [17, 4],
+                    // T
+                    [19, -4], [20, -4], [21, -4], [22, -4], [23, -4],
+                    [21, -3], [21, -2], [21, -1], [21, 0], [21, 1], [21, 2], [21, 3], [21, 4],
+                    // H
+                    [25, -4], [25, -3], [25, -2], [25, -1], [25, 0], [25, 1], [25, 2], [25, 3], [25, 4],
+                    [26, 0],
+                    [27, -4], [27, -3], [27, -2], [27, -1], [27, 0], [27, 1], [27, 2], [27, 3], [27, 4],
+                    // D
+                    [29, -4], [29, -3], [29, -2], [29, -1], [29, 0], [29, 1], [29, 2], [29, 3], [29, 4],
+                    [30, -4], [31, -4], [32, -3], [32, -2], [32, -1], [32, 0], [32, 1], [32, 2], [32, 3],
+                    [30, 4], [31, 4],
+                    // A
+                    [34, 4], [34, 3], [34, 2], [34, 1], [34, 0], [34, -1], [34, -2], [34, -3],
+                    [35, -4], [36, -4],
+                    [37, -3], [37, -2], [37, -1], [37, 0], [37, 1], [37, 2], [37, 3], [37, 4],
+                    [35, 0], [36, 0],
+                    // Y
+                    [39, -4], [39, -3], [39, -2], [40, -1], [40, 0],
+                    [40, 1], [40, 2], [40, 3], [40, 4],
+                    [41, -1], [42, -2], [42, -3], [42, -4]
+                ],
+                'name': [
+                    // N
+                    [-20, -4], [-20, -3], [-20, -2], [-20, -1], [-20, 0], [-20, 1], [-20, 2], [-20, 3], [-20, 4],
+                    [-19, -2], [-18, -1], [-17, 0],
+                    [-16, -4], [-16, -3], [-16, -2], [-16, -1], [-16, 0], [-16, 1], [-16, 2], [-16, 3], [-16, 4],
+                    // G
+                    [-13, -3], [-13, -2], [-13, -1], [-13, 0], [-13, 1], [-13, 2], [-13, 3],
+                    [-12, -4], [-11, -4], [-10, -4],
+                    [-12, 4], [-11, 4], [-10, 4],
+                    [-9, 3], [-9, 2], [-9, 1], [-9, 0],
+                    [-10, 0], [-11, 0],
+                    // U
+                    [-7, -4], [-7, -3], [-7, -2], [-7, -1], [-7, 0], [-7, 1], [-7, 2], [-7, 3],
+                    [-6, 4], [-5, 4],
+                    [-4, -4], [-4, -3], [-4, -2], [-4, -1], [-4, 0], [-4, 1], [-4, 2], [-4, 3],
+                    // Y
+                    [-2, -4], [-2, -3], [-2, -2], [-1, -1], [-1, 0],
+                    [-1, 1], [-1, 2], [-1, 3], [-1, 4],
+                    [0, -1], [1, -2], [1, -3], [1, -4],
+                    // E with accent
+                    [3, -4], [3, -3], [3, -2], [3, -1], [3, 0], [3, 1], [3, 2], [3, 3], [3, 4],
+                    [4, -4], [5, -4], [6, -4],
+                    [4, 0], [5, 0],
+                    [4, 4], [5, 4], [6, 4],
+                    [5, -6],
+                    // N
+                    [8, -4], [8, -3], [8, -2], [8, -1], [8, 0], [8, 1], [8, 2], [8, 3], [8, 4],
+                    [9, -2], [10, -1], [11, 0],
+                    [12, -4], [12, -3], [12, -2], [12, -1], [12, 0], [12, 1], [12, 2], [12, 3], [12, 4],
+                    // T
+                    [15, -4], [16, -4], [17, -4], [18, -4], [19, -4],
+                    [17, -3], [17, -2], [17, -1], [17, 0], [17, 1], [17, 2], [17, 3], [17, 4],
+                    // H
+                    [21, -4], [21, -3], [21, -2], [21, -1], [21, 0], [21, 1], [21, 2], [21, 3], [21, 4],
+                    [22, 0],
+                    [23, -4], [23, -3], [23, -2], [23, -1], [23, 0], [23, 1], [23, 2], [23, 3], [23, 4],
+                    // I with dot
+                    [25, -4], [25, -3], [25, -2], [25, -1], [25, 0], [25, 1], [25, 2], [25, 3], [25, 4],
+                    [25, -6],
+                    // N
+                    [28, -4], [28, -3], [28, -2], [28, -1], [28, 0], [28, 1], [28, 2], [28, 3], [28, 4],
+                    [29, -2], [30, -1], [31, 0],
+                    [32, -4], [32, -3], [32, -2], [32, -1], [32, 0], [32, 1], [32, 2], [32, 3], [32, 4],
+                    // G
+                    [35, -3], [35, -2], [35, -1], [35, 0], [35, 1], [35, 2], [35, 3],
+                    [36, -4], [37, -4], [38, -4],
+                    [36, 4], [37, 4], [38, 4],
+                    [39, 3], [39, 2], [39, 1], [39, 0],
+                    [38, 0], [37, 0],
+                    // A
+                    [41, 4], [41, 3], [41, 2], [41, 1], [41, 0], [41, -1], [41, -2], [41, -3],
+                    [42, -4], [43, -4],
+                    [44, -3], [44, -2], [44, -1], [44, 0], [44, 1], [44, 2], [44, 3], [44, 4],
+                    [42, 0], [43, 0]
+                ],
+                'circle': (() => {
+                    const circlePattern = [];
+                    const radius = 10; // Radius of the circle in units
+                    const particleCount = 200; // Number of particles in the circle
+                    for (let i = 0; i < particleCount; i++) {
+                        const angle = (i / particleCount) * Math.PI * 2;
+                        const x = Math.cos(angle) * radius;
+                        const y = Math.sin(angle) * radius;
+                        circlePattern.push([x, y]);
+                    }
+                    return circlePattern;
+                })()
+            };
+
+            const pattern = patterns[number];
+            
+            // Don't create particles for photos, only for numbers, text, name, and avatar circle
+            if (currentNumber === -4) {
+                // Skip particle creation for photos
+                return;
+            }
+            
+            pattern.forEach(([px, py]) => {
+                const targetX = centerX + px * scale;
+                const targetY = centerY + py * scale;
+                const startX = centerX + (Math.random() - 0.5) * canvas.width;
+                const startY = centerY + (Math.random() - 0.5) * canvas.height;
+                particles.push(new Particle(startX, startY, targetX, targetY));
+            });
+        }
+
+        let formingTime = 0;
+        let displayTime = 0;
+        let dispersingTime = 0;
+        let glowTime = 0;
+        let photoPositionX = 0; // Position for moving photos from left to right
+        
+        // Explosion particles
+        function createExplosionParticles() {
+            particles = [];
+            const centerX = countdownCanvas.width / 2;
+            const centerY = countdownCanvas.height / 2;
+            const particleCount = 200;
+            
+            for (let i = 0; i < particleCount; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 15 + 5;
+                const particle = {
+                    x: centerX,
+                    y: centerY,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    radius: Math.random() * 5 + 2,
+                    color: `hsl(${Math.random() * 60 + 300}, 100%, ${Math.random() * 30 + 50}%)`,
+                    alpha: 1,
+                    gravity: 0.3,
+                    isExplosion: true
+                };
+                particles.push(particle);
+            }
+        }
+
+        function animateCountdown() {
+            countdownCtx.clearRect(0, 0, countdownCanvas.width, countdownCanvas.height);
+            
+            // Pulsing glow effect
+            glowTime += 0.1;
+            const glow = Math.sin(glowTime) * 0.5 + 0.5;
+
+            // Draw avatar or photo if showing circle pattern
+            if (currentPattern === 'circle') {
+                let centerX, centerY;
+                if (currentNumber === -4) {
+                    // Photos move from left to right without particles
+                    centerX = photoPositionX;
+                    centerY = countdownCanvas.height / 2;
+                } else if (countdownPhase === 'displaying') {
+                    // Avatar stays in center with particles
+                    centerX = countdownCanvas.width / 2;
+                    centerY = countdownCanvas.height / 2;
+                } else {
+                    centerX = countdownCanvas.width / 2;
+                    centerY = countdownCanvas.height / 2;
+                }
+                
+                const imgSize = Math.min(countdownCanvas.width, countdownCanvas.height) * 0.4;
+                
+                // Determine which image to show
+                const currentImage = (currentNumber === -3) ? avatarImage : photoImages[currentPhotoIndex];
+                
+                countdownCtx.save();
+                countdownCtx.beginPath();
+                countdownCtx.arc(centerX, centerY, imgSize / 2, 0, Math.PI * 2);
+                countdownCtx.closePath();
+                countdownCtx.clip();
+                countdownCtx.drawImage(currentImage, centerX - imgSize / 2, centerY - imgSize / 2, imgSize, imgSize);
+                countdownCtx.restore();
+            }
+
+            particles.forEach(p => {
+                if (p.isExplosion) {
+                    // Update explosion particles
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += p.gravity;
+                    p.alpha -= 0.01;
+                    
+                    // Draw explosion particles
+                    if (p.alpha > 0) {
+                        countdownCtx.save();
+                        countdownCtx.globalAlpha = p.alpha;
+                        countdownCtx.fillStyle = p.color;
+                        countdownCtx.beginPath();
+                        countdownCtx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                        countdownCtx.fill();
+                        countdownCtx.restore();
+                    }
+                } else {
+                    p.update();
+                    p.draw(glow);
+                }
+            });
+            
+            // Handle explosion phase
+            if (countdownPhase === 'exploding') {
+                explosionTime++;
+                if (explosionTime > 120) { // 2 seconds explosion
+                    countdownPhase = 'fading';
+                    fadeTime = 0;
+                }
+            }
+            
+            // Handle fading phase
+            if (countdownPhase === 'fading') {
+                fadeTime++;
+                // Fade out the canvas
+                countdownCtx.fillStyle = 'rgba(0, 0, 0, ' + (fadeTime / 120) + ')';
+                countdownCtx.fillRect(0, 0, countdownCanvas.width, countdownCanvas.height);
+                
+                if (fadeTime > 120) { // 2 seconds fade
+                    // Redirect to birthday cake page
+                    window.location.href = 'birthday-cake.html';
+                    return;
+                }
+            }
+
+            if (countdownPhase === 'forming') {
+                formingTime++;
+                const formDuration = (currentNumber === -4) ? 1 : 60; // Skip forming time for photos
+                if (formingTime > formDuration) { // 1 second at 60fps
+                    countdownPhase = 'displaying';
+                    formingTime = 0;
+                }
+            } else if (countdownPhase === 'displaying') {
+                displayTime++;
+                const displayDuration = (currentPattern === 'text' || currentPattern === 'name') ? 180 : (currentPattern === 'circle') ? 240 : 45; // 3s for text, 4s for circle, 0.75s for numbers
+                if (displayTime > displayDuration) {
+                    countdownPhase = 'dispersing';
+                    particles.forEach(p => p.forming = false);
+                    displayTime = 0;
+                }
+            } else if (countdownPhase === 'dispersing') {
+                dispersingTime++;
+                const disperseDuration = (currentPattern === 'text' || currentPattern === 'name' || currentPattern === 'circle') ? 150 : 90; // 2.5s for text/circle, 1.5s for numbers
+                if (dispersingTime > disperseDuration) {
+                    dispersingTime = 0;
+                    
+                    if (currentNumber > 1) {
+                        currentNumber--;
+                        countdownPhase = 'forming';
+                        createNumberParticles(currentNumber);
+                    } else if (currentNumber === 1) {
+                        // Show Happy Birthday text after 1
+                        currentNumber = -1; // Mark as text phase
+                        countdownPhase = 'forming';
+                        createNumberParticles('text');
+                    } else if (currentNumber === -1) {
+                        // Show name text after Happy Birthday
+                        currentNumber = -2; // Mark as name phase
+                        countdownPhase = 'forming';
+                        createNumberParticles('name');
+                    } else if (currentNumber === -2) {
+                        // Show avatar circle after name
+                        currentNumber = -3; // Mark as avatar phase
+                        countdownPhase = 'forming';
+                        createNumberParticles('circle');
+                    } else if (currentNumber === -3) {
+                        // Show first photo after avatar
+                        currentNumber = -4; // Mark as photo phase
+                        currentPhotoIndex = 0;
+                        countdownPhase = 'forming';
+                        createNumberParticles('circle');
+                    } else if (currentNumber === -4) {
+                        // Continue showing photos
+                        currentPhotoIndex++;
+                        if (currentPhotoIndex < photoImages.length) {
+                            countdownPhase = 'forming';
+                            createNumberParticles('circle');
+                        } else {
+                            // All photos shown, redirect to birthday cake page
+                            window.location.href = 'birthday-cake.html';
+                            return;
+                        }
+                    }
+                }
+            }
+
+            requestAnimationFrame(animateCountdown);
+        }
+
+        // Start countdown
+        createNumberParticles(currentNumber);
+        animateCountdown();
+        
+        // Start matrix effect immediately
+        matrixInterval = setInterval(draw, 33);
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            countdownCanvas.width = window.innerWidth;
+            countdownCanvas.height = window.innerHeight;
+        });
+    </script>
+</body>
+</html>
