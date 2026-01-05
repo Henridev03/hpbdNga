@@ -226,6 +226,10 @@
                 photoPositionX = canvas.width / 2; // Display at center
                 centerX = photoPositionX;
                 centerY = canvas.height / 2;
+            } else if (number === 'text' || number === 'name') {
+                // Shift text and name to the left
+                centerX = canvas.width / 2 - 150;
+                centerY = canvas.height / 2;
             } else {
                 centerX = canvas.width / 2;
                 centerY = canvas.height / 2;
